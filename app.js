@@ -9,10 +9,8 @@ const DEFAULT_FEED =
 const REFRESH_MS = 10000;
 const STALE_MS = 45000;
 
-// Przybliżone centrum Szymanowa
-const center = {lat: 51.19, lon: 17.02};
+const center = {lat:51.19, lon:17.02};
 
-// Opcjonalny zapis archiwalny do testowania
 const snapshot = {
   "4baa73":["4baa73",0,0,327.60016,36025,431,"0000",0,"","",1797779745,"","","",false,0,""],
   "4bc885":["4bc885",0,0,127.3574,33800,447,"7604",0,"","",1797779747,"","","",false,992,"PGT5GX"],
@@ -27,7 +25,7 @@ const snapshot = {
   "4d242c":["4d242c",0,0,132.07114,35025,457,"1000",0,"","",1797779747,"","","",false,-192,"WMT974"]
 };
 
-// Formatowanie i walidacja
+// Formatowanie
 
 const num = n =>
   (n === null ||
@@ -38,56 +36,57 @@ const num = n =>
     ? null
     : Number(n);
 
-const str = n => typeof n === "string" ? n.trim() : "";
+const str = n =>
+  typeof n === "string" ? n.trim() : "";
 
 const fmt = (n, d = 0) =>
   n == null
     ? "—"
     : new Intl.NumberFormat("pl-PL", {
-        maximumFractionDigits: d,
-        minimumFractionDigits: d
+        maximumFractionDigits:d,
+        minimumFractionDigits:d
       }).format(n);
 
 const dateformat = new Intl.DateTimeFormat("pl-PL", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  timeZone: "Europe/Warsaw"
+  year:"numeric",
+  month:"2-digit",
+  day:"2-digit",
+  hour:"2-digit",
+  minute:"2-digit",
+  second:"2-digit",
+  timeZone:"Europe/Warsaw"
 });
 
 const timeformat = new Intl.DateTimeFormat("pl-PL", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  timeZone: "Europe/Warsaw"
+  hour:"2-digit",
+  minute:"2-digit",
+  second:"2-digit",
+  timeZone:"Europe/Warsaw"
 });
 
 const esc = v => String(v ?? "—").replace(
   /[&<>"']/g,
   c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
   }[c])
 );
 
-const dist = (a, b) => {
+const dist = (a,b) => {
   const r = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * r;
-  const dLon = (b.lon - a.lon) * r;
+  const dLat = (b.lat-a.lat)*r;
+  const dLon = (b.lon-a.lon)*r;
 
   const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(a.lat * r) *
-    Math.cos(b.lat * r) *
-    Math.sin(dLon / 2) ** 2;
+    Math.sin(dLat/2)**2 +
+    Math.cos(a.lat*r) *
+    Math.cos(b.lat*r) *
+    Math.sin(dLon/2)**2;
 
-  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+  return 6371*2*Math.asin(Math.min(1,Math.sqrt(h)));
 };
 
 function position(a) {
@@ -101,106 +100,121 @@ function position(a) {
 }
 
 function dateValue(v) {
-  if (v === null || v === undefined || v === "") {
+  if(v === null || v === undefined || v === "") {
     return null;
   }
 
   const t = typeof v === "number"
-    ? (v < 1e12 ? v * 1000 : v)
+    ? (v < 1e12 ? v*1000 : v)
     : Date.parse(v);
 
   return Number.isFinite(t) &&
     t > 0 &&
     t < 8640000000000000
-      ? t
-      : null;
+      ? t : null;
 }
 
-// Odczyt danych radarowych
+// Odczyt i konwersja danych ADS-B
 
 function parse(raw) {
   let source = raw.flights ?? raw.aircraft ?? raw;
 
   let list = Array.isArray(source)
-    ? source.map((r, i) => [
-        r.hex ?? r.icao ?? r[0] ?? String(i), r
+    ? source.map((r,i) => [
+        r.hex ?? r.icao ?? r[0] ?? String(i),r
       ])
     : Object.entries(source);
 
   return list
-    .filter(([k, r]) =>
+    .filter(([k,r]) =>
       Array.isArray(r) ||
       r && typeof r === "object" &&
       (r.hex || r.icao || /^[a-f0-9]{6}$/i.test(k))
     )
-    .map(([k, r]) => {
+    .map(([k,r]) => {
       let a;
 
-      if (Array.isArray(r)) {
+      if(Array.isArray(r)) {
         a = {
-          hex: str(r[0] ?? k),
-          lat: num(r[1]),
-          lon: num(r[2]),
-          heading: num(r[3]),
-          altitude: num(r[4]),
-          speed: num(r[5]),
-          squawk: str(r[6]),
-          type: str(r[8]),
-          registration: str(r[9]),
-          time: dateValue(r[10]),
-          origin: str(r[11]),
-          destination: str(r[12]),
-          flight: str(r[13]),
-          ground: typeof r[14] === "boolean" ? r[14] : null,
-          vertical: num(r[15]),
-          callsign: str(r[16]),
-          source: r[7],
-          extra: r.slice(17)
+          hex:str(r[0] ?? k),
+          lat:num(r[1]),
+          lon:num(r[2]),
+          heading:num(r[3]),
+          altitude:num(r[4]),
+          speed:num(r[5]),
+          squawk:str(r[6]),
+          type:str(r[8]),
+          registration:str(r[9]),
+          time:dateValue(r[10]),
+          origin:str(r[11]),
+          destination:str(r[12]),
+          flight:str(r[13]),
+          ground:typeof r[14] === "boolean" ? r[14] : null,
+          vertical:num(r[15]),
+          callsign:str(r[16]),
+          source:r[7],
+          extra:r.slice(17)
         };
       } else {
         a = {
-          hex: str(r.hex ?? r.icao ?? k),
-          lat: num(r.lat ?? r.latitude),
-          lon: num(r.lon ?? r.longitude),
-          heading: num(r.track ?? r.heading),
-          altitude: num(r.alt_baro ?? r.altitude ?? r.alt),
-          speed: num(r.gs ?? r.speed),
-          squawk: str(r.squawk),
-          type: str(r.t ?? r.type),
-          registration: str(r.r ?? r.registration),
-          time: dateValue(r.time ?? r.timestamp ?? raw.updated),
-          origin: str(r.origin),
-          destination: str(r.destination),
-          flight: str(r.flight_number),
-          ground: r.alt_baro === "ground"
+          hex:str(r.hex ?? r.icao ?? k),
+          lat:num(r.lat ?? r.latitude),
+          lon:num(r.lon ?? r.longitude),
+          heading:num(r.track ?? r.heading),
+          altitude:num(r.alt_baro ?? r.altitude ?? r.alt),
+          speed:num(r.gs ?? r.speed),
+          squawk:str(r.squawk),
+          type:str(r.t ?? r.type),
+          registration:str(r.r ?? r.registration),
+          time:dateValue(r.time ?? r.timestamp ?? raw.updated),
+          origin:str(r.origin),
+          destination:str(r.destination),
+          flight:str(r.flight_number),
+          ground:r.alt_baro === "ground"
             ? true
             : typeof r.on_ground === "boolean"
               ? r.on_ground
               : null,
-          vertical: num(r.baro_rate ?? r.vert_rate ?? r.vertical),
-          callsign: str(r.callsign ?? r.flight),
-          source: str(r.source),
-          extra: [],
-          messages: num(r.messages),
-          rssi: num(r.rssi),
-          seen: num(r.seen)
+          vertical:num(r.baro_rate ?? r.vert_rate ?? r.vertical),
+          callsign:str(r.callsign ?? r.flight),
+          source:str(r.source),
+          extra:[],
+          messages:num(r.messages),
+          rssi:num(r.rssi),
+          seen:num(r.seen)
         };
+      }
+
+      // Konwersja na jednostki metryczne
+
+      if(a.altitude !== null) {
+        a.altitude *= 0.3048;
+      }
+
+      if(a.speed !== null) {
+        a.speed *= 1.852;
+      }
+
+      if(a.vertical !== null) {
+        a.vertical *= 0.3048 / 60;
       }
 
       a.hex = a.hex.toUpperCase();
       a.pos = position(a);
-      a.distance = a.pos ? dist(center, a) : null;
+      a.distance = a.pos ? dist(center,a) : null;
 
       return a;
     });
 }
 
+// Kolor zależny od wysokości w metrach
+
 const band = a =>
   a.altitude == null
     ? "#9daabf"
-    : a.altitude <= 10000
+    : a.altitude <= 3000
       ? "#46d4a0"
-      : a.altitude <= 25000
+      : a.altitude <= 7500
         ? "#69b5ff"
         : "#d6b3ff";
 
@@ -214,12 +228,13 @@ let pending = false;
 let feedGeneration = 0;
 let feedState = "loading";
 
-function readSource(raw, kind) {
-  if (!raw || typeof raw !== "object") {
+function readSource(raw,kind) {
+  if(!raw || typeof raw !== "object") {
     throw Error("Nieprawidłowy format JSON.");
   }
 
-  if (
+  if(
+    !Array.isArray(raw. aircraft) &&
     !Array.isArray(raw) &&
     raw.flights === undefined &&
     raw.aircraft === undefined &&
@@ -228,7 +243,7 @@ function readSource(raw, kind) {
     throw Error("To nie jest plik samolotów. Użyj flights.json, a nie monitor.json.");
   }
 
-  if (
+  if(
     Array.isArray(raw) &&
     raw.some(r => !r || typeof r !== "object")
   ) {
@@ -237,7 +252,7 @@ function readSource(raw, kind) {
 
   const next = parse(raw);
 
-  if (
+  if(
     next.length === 0 &&
     Object.keys(raw.flights ?? raw.aircraft ?? raw).length > 0
   ) {
@@ -249,12 +264,11 @@ function readSource(raw, kind) {
 
   lastUpdated =
     dateValue(raw.updated ?? raw.now) ??
-    (Math.max(0, ...planes.map(a => a.time ?? 0)) || null);
+    (Math.max(0,...planes.map(a => a.time ?? 0)) || null);
 
-  if (!selected || !planes.some(a => a.hex === selected)) {
+  if(!selected || !planes.some(a => a.hex === selected)) {
     selected = planes.find(a => a.pos)?.hex ??
-      planes[0]?.hex ??
-      null;
+      planes[0]?.hex ?? null;
   }
 
   refresh();
@@ -265,7 +279,7 @@ function readSource(raw, kind) {
 function setStatus() {
   const age = lastUpdated === null
     ? null
-    : Date.now() - lastUpdated;
+    : Date.now()-lastUpdated;
 
   const live =
     mode === "feed" &&
@@ -274,7 +288,7 @@ function setStatus() {
     age >= -30000 &&
     age < STALE_MS;
 
-  $("status").classList.toggle("live", live);
+  $("status").classList.toggle("live",live);
 
   $("status").querySelector("span").textContent =
     mode === "snapshot" ? "Odczyt archiwalny" :
@@ -314,42 +328,39 @@ function refresh() {
   $("unpositioned").textContent = planes.filter(a => !a.pos).length;
 
   const maxD = Math.max(
-    -1,
-    ...planes.filter(a => a.pos).map(a => a.distance)
+    -1,...planes.filter(a => a.pos).map(a => a.distance)
   );
 
   const maxA = Math.max(
-    -1,
-    ...planes.filter(a => a.altitude !== null).map(a => a.altitude)
+    -1,...planes.filter(a => a.altitude !== null).map(a => a.altitude)
   );
 
   $("maxdist").innerHTML =
     maxD >= 0
-      ? fmt(maxD) + ' <span class="unit">km</span>'
+      ? fmt(maxD)+' <span class="unit">km</span>'
       : "—";
 
   $("maxalt").innerHTML =
     maxA >= 0
-      ? fmt(maxA) + ' <span class="unit">ft</span>'
+      ? fmt(maxA)+' <span class="unit">m</span>'
       : "—";
 
   $("maxaltmetric").textContent =
     maxA >= 0
-      ? fmt(maxA * .3048) + " m (barometryczne)"
+      ? "Wysokość barometryczna"
       : "Brak odczytu";
 
   $("mapcount").textContent =
     planes.filter(a => a.pos).length +
-    " z " +
-    planes.length +
+    " z " + planes.length +
     " samolotów z pozycją";
 
-  if (
+  if(
     mode === "feed" &&
     lastUpdated === null &&
     feedState !== "ok"
   ) {
-    for (const id of ["total", "positioned", "unpositioned"]) {
+    for(const id of ["total","positioned","unpositioned"]) {
       $(id).textContent = "—";
     }
 
@@ -373,7 +384,7 @@ function getVisible() {
     .filter(a =>
       (
         !term ||
-        [a.callsign, a.hex, a.flight, a.registration]
+        [a.callsign,a.hex,a.flight,a.registration]
           .some(v => v.toUpperCase().includes(term))
       ) &&
       (
@@ -382,26 +393,26 @@ function getVisible() {
         f === "no-position" && !a.pos
       )
     )
-    .sort((a, b) =>
+    .sort((a,b) =>
       s === "distance"
-        ? (a.distance ?? Infinity) - (b.distance ?? Infinity)
+        ? (a.distance ?? Infinity)-(b.distance ?? Infinity)
         : s === "altitude"
-          ? (b.altitude ?? -Infinity) - (a.altitude ?? -Infinity)
+          ? (b.altitude ?? -Infinity)-(a.altitude ?? -Infinity)
           : s === "speed"
-            ? (b.speed ?? -Infinity) - (a.speed ?? -Infinity)
+            ? (b.speed ?? -Infinity)-(a.speed ?? -Infinity)
             : (a.callsign || a.hex).localeCompare(b.callsign || b.hex)
     );
 }
 
-function select(hex, focusMap = false) {
+function select(hex,focusMap = false) {
   selected = hex;
 
   const a = planes.find(p => p.hex === hex);
 
-  if (focusMap && a?.pos) {
+  if(focusMap && a?.pos) {
     view.lat = a.lat;
     view.lon = a.lon;
-    view.zoom = Math.max(view.zoom, 8);
+    view.zoom = Math.max(view.zoom,8);
     drawTiles();
   }
 
@@ -416,7 +427,7 @@ function renderTable() {
   const rows = getVisible();
 
   $("tablecount").textContent =
-    rows.length + " / " + planes.length + " samolotów";
+    rows.length+" / "+planes.length+" samolotów";
 
   $("rows").innerHTML = rows.length
     ? rows.map(a => `
@@ -436,11 +447,11 @@ function renderTable() {
         </td>
 
         <td style="color:${band(a)}">
-          ${fmt(a.altitude)}${a.altitude === null ? "" : " ft"}
+          ${fmt(a.altitude)}${a.altitude === null ? "" : " m"}
         </td>
 
         <td>
-          ${fmt(a.speed)}${a.speed === null ? "" : " kt"}
+          ${fmt(a.speed)}${a.speed === null ? "" : " km/h"}
         </td>
 
         <td>
@@ -450,8 +461,8 @@ function renderTable() {
         <td>
           ${a.vertical === null
             ? "—"
-            : (a.vertical > 0 ? "+" : "") +
-              fmt(a.vertical) + " ft/min"}
+            : (a.vertical > 0 ? "+" : "")+
+              fmt(a.vertical,1)+" m/s"}
         </td>
 
         <td>
@@ -466,10 +477,10 @@ function renderTable() {
     : '<tr><td colspan="9" class="muted">Brak samolotów spełniających kryteria.</td></tr>';
 
   $("rows").querySelectorAll("tr[data-hex]").forEach(r => {
-    r.addEventListener("click", () => select(r.dataset.hex));
+    r.addEventListener("click",() => select(r.dataset.hex));
 
-    r.addEventListener("keydown", e => {
-      if (e.key === "Enter" || e.key === " ") {
+    r.addEventListener("keydown",e => {
+      if(e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         select(r.dataset.hex);
       }
@@ -484,7 +495,7 @@ function renderDetail() {
 
   $("clear").hidden = !a;
 
-  if (!a) {
+  if(!a) {
     $("details").innerHTML = `
       <div class="empty">
         <strong>Wybierz samolot</strong>
@@ -495,12 +506,12 @@ function renderDetail() {
     return;
   }
 
-  const spec = (l, v) =>
-    '<div><dt>' + esc(l) + '</dt><dd>' +
-    esc(v ?? "—") + '</dd></div>';
+  const spec = (l,v) =>
+    '<div><dt>'+esc(l)+'</dt><dd>'+
+    esc(v ?? "—")+'</dd></div>';
 
-  const val = (v, unit, d = 0) =>
-    v === null ? "—" : fmt(v, d) + " " + unit;
+  const val = (v,unit,d=0) =>
+    v === null ? "—" : fmt(v,d)+" "+unit;
 
   $("details").innerHTML = `
     <div class="detail-name">
@@ -518,45 +529,43 @@ function renderDetail() {
       <div>
         <span>Wysokość</span>
         <strong style="color:${band(a)}">
-          ${val(a.altitude, "ft")}
+          ${val(a.altitude,"m")}
         </strong>
-        <small>
-          ${val(a.altitude === null ? null : a.altitude * .3048, "m")}
-        </small>
+        <small>Wysokość barometryczna</small>
       </div>
 
       <div>
         <span>Prędkość</span>
-        <strong>${val(a.speed, "kt")}</strong>
+        <strong>${val(a.speed,"km/h")}</strong>
         <small>
-          ${val(a.speed === null ? null : a.speed * 1.852, "km/h")}
+          ${val(a.speed === null ? null : a.speed/3.6,"m/s",1)}
         </small>
       </div>
     </div>
 
     <dl class="specs">
-      ${spec("Kurs", a.heading === null ? "—" : fmt(a.heading) + "°")}
-      ${spec("Wznoszenie / opadanie", val(a.vertical, "ft/min"))}
-      ${spec("Odległość od Szymanowa", val(a.distance, "km", 1))}
-      ${spec("Szerokość", a.pos ? fmt(a.lat, 4) + "°" : "—")}
-      ${spec("Długość", a.pos ? fmt(a.lon, 4) + "°" : "—")}
-      ${spec("Squawk", a.squawk || "—")}
-      ${spec("Stan", a.ground === null ? "—" : a.ground ? "Na ziemi" : "W powietrzu")}
-      ${spec("Ostatni sygnał", a.time ? timeformat.format(a.time) : "—")}
+      ${spec("Kurs",a.heading === null ? "—" : fmt(a.heading)+"°")}
+      ${spec("Wznoszenie / opadanie",val(a.vertical,"m/s",1))}
+      ${spec("Odległość od Szymanowa",val(a.distance,"km",1))}
+      ${spec("Szerokość",a.pos ? fmt(a.lat,4)+"°" : "—")}
+      ${spec("Długość",a.pos ? fmt(a.lon,4)+"°" : "—")}
+      ${spec("Squawk",a.squawk || "—")}
+      ${spec("Stan",a.ground === null ? "—" : a.ground ? "Na ziemi" : "W powietrzu")}
+      ${spec("Ostatni sygnał",a.time ? timeformat.format(a.time) : "—")}
     </dl>
 
     <details class="extra">
       <summary>Informacje dodatkowe</summary>
       <dl class="specs">
-        ${spec("Numer lotu", a.flight || "—")}
-        ${spec("Typ", a.type || "—")}
-        ${spec("Rejestracja", a.registration || "—")}
-        ${spec("Wylot", a.origin || "—")}
-        ${spec("Cel", a.destination || "—")}
-        ${spec("Źródło", a.source || "—")}
-        ${a.messages != null ? spec("Wiadomości", a.messages) : ""}
-        ${a.rssi != null ? spec("RSSI", val(a.rssi, "dBFS", 1)) : ""}
-        ${a.seen != null ? spec("Od ostatniego odbioru", val(a.seen, "s", 1)) : ""}
+        ${spec("Numer lotu",a.flight || "—")}
+        ${spec("Typ",a.type || "—")}
+        ${spec("Rejestracja",a.registration || "—")}
+        ${spec("Wylot",a.origin || "—")}
+        ${spec("Cel",a.destination || "—")}
+        ${spec("Źródło",a.source || "—")}
+        ${a.messages != null ? spec("Wiadomości",a.messages) : ""}
+        ${a.rssi != null ? spec("RSSI",val(a.rssi,"dBFS",1)) : ""}
+        ${a.seen != null ? spec("Od ostatniego odbioru",val(a.seen,"s",1)) : ""}
       </dl>
     </details>
 
@@ -565,11 +574,11 @@ function renderDetail() {
       : '<p class="extra">Odbiornik wykrył transponder, ale nie otrzymał współrzędnych.</p>'}
   `;
 
-  $("locate")?.addEventListener("click", () => {
-    select(a.hex, true);
+  $("locate")?.addEventListener("click",() => {
+    select(a.hex,true);
     $("map").scrollIntoView({
-      behavior: "smooth",
-      block: "center"
+      behavior:"smooth",
+      block:"center"
     });
   });
 }
@@ -581,32 +590,31 @@ const tiles = $("tiles");
 const canvas = $("canvas");
 const ctx = canvas.getContext("2d");
 
-let view = {...center, zoom: 8};
-let size = {w: 0, h: 0};
+let view = {...center,zoom:8};
+let size = {w:0,h:0};
 let tileCache = new Map();
 let hit = [];
 let showRings = true;
 let drag = null;
 
-const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
+const clamp = (v,l,h) => Math.max(l,Math.min(h,v));
 
-function world(pos, z = view.zoom) {
-  const n = 256 * 2 ** z;
-  const lat = clamp(pos.lat, -85.051, 85.051) * Math.PI / 180;
+function world(pos,z=view.zoom) {
+  const n = 256*2**z;
+  const lat = clamp(pos.lat,-85.051,85.051)*Math.PI/180;
 
   return {
-    x: (pos.lon + 180) / 360 * n,
-    y: (1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2 * n
+    x:(pos.lon+180)/360*n,
+    y:(1-Math.asinh(Math.tan(lat))/Math.PI)/2*n
   };
 }
 
-function unworld(p, z = view.zoom) {
-  const n = 256 * 2 ** z;
+function unworld(p,z=view.zoom) {
+  const n = 256*2**z;
 
   return {
-    lon: p.x / n * 360 - 180,
-    lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * p.y / n))) *
-      180 / Math.PI
+    lon:p.x/n*360-180,
+    lat:Math.atan(Math.sinh(Math.PI*(1-2*p.y/n)))*180/Math.PI
   };
 }
 
@@ -615,107 +623,102 @@ function screen(p) {
   const c = world(view);
 
   return {
-    x: w.x - c.x + size.w / 2,
-    y: w.y - c.y + size.h / 2
+    x:w.x-c.x+size.w/2,
+    y:w.y-c.y+size.h/2
   };
 }
 
 function resize() {
   size = {
-    w: map.clientWidth,
-    h: map.clientHeight
+    w:map.clientWidth,
+    h:map.clientHeight
   };
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1,2);
 
-  canvas.width = size.w * dpr;
-  canvas.height = size.h * dpr;
+  canvas.width = size.w*dpr;
+  canvas.height = size.h*dpr;
 
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
 
   drawTiles();
   draw();
 }
 
-// Podkład OpenStreetMap
-
 function drawTiles() {
-  if (!size.w) return;
+  if(!size.w) return;
 
   const c = world(view);
-  const x0 = c.x - size.w / 2;
-  const y0 = c.y - size.h / 2;
+  const x0 = c.x-size.w/2;
+  const y0 = c.y-size.h/2;
   const z = view.zoom;
-  const n = 2 ** z;
+  const n = 2**z;
   const keys = new Set();
 
-  for (
-    let tx = Math.floor(x0 / 256);
-    tx <= Math.floor((x0 + size.w) / 256);
+  for(
+    let tx=Math.floor(x0/256);
+    tx<=Math.floor((x0+size.w)/256);
     tx++
   ) {
-    for (
-      let ty = Math.floor(y0 / 256);
-      ty <= Math.floor((y0 + size.h) / 256);
+    for(
+      let ty=Math.floor(y0/256);
+      ty<=Math.floor((y0+size.h)/256);
       ty++
     ) {
-      if (ty < 0 || ty >= n) continue;
+      if(ty<0 || ty>=n) continue;
 
-      const key = z + "/" + tx + "/" + ty;
+      const key = z+"/"+tx+"/"+ty;
       keys.add(key);
 
       let im = tileCache.get(key);
 
-      if (!im) {
+      if(!im) {
         im = document.createElement("img");
         im.alt = "";
         im.draggable = false;
 
         im.src =
-          "https://tile.openstreetmap.org/" +
-          z + "/" +
-          ((tx % n + n) % n) + "/" +
-          ty + ".png";
+          "https://tile.openstreetmap.org/"+
+          z+"/"+((tx%n+n)%n)+"/"+ty+".png";
 
-        im.addEventListener("load", () => {
+        im.addEventListener("load",() => {
           im.dataset.loaded = "true";
           draw();
         });
 
-        im.addEventListener("error", () => {
+        im.addEventListener("error",() => {
           im.style.visibility = "hidden";
           draw();
         });
 
         tiles.append(im);
-        tileCache.set(key, im);
+        tileCache.set(key,im);
       }
 
-      im.style.left = Math.round(tx * 256 - x0) + "px";
-      im.style.top = Math.round(ty * 256 - y0) + "px";
+      im.style.left = Math.round(tx*256-x0)+"px";
+      im.style.top = Math.round(ty*256-y0)+"px";
     }
   }
 
-  for (const [key, im] of tileCache) {
-    if (!keys.has(key)) {
+  for(const [key,im] of tileCache) {
+    if(!keys.has(key)) {
       im.remove();
       tileCache.delete(key);
     }
   }
 
   const kmPerPx =
-    156.54303392 *
-    Math.cos(view.lat * Math.PI / 180) /
-    2 ** z;
+    156.54303392*
+    Math.cos(view.lat*Math.PI/180)/2**z;
 
-  const scale = kmPerPx * 100;
+  const scale = kmPerPx*100;
 
   const k = [1,2,5,10,20,50,100,200,500]
-    .filter(v => v <= scale)
+    .filter(v => v<=scale)
     .pop() || 1;
 
-  $("scale").style.width = Math.round(k / kmPerPx) + "px";
-  $("scale").textContent = k + " km";
+  $("scale").style.width = Math.round(k/kmPerPx)+"px";
+  $("scale").textContent = k+" km";
 }
 
 const cities = [
@@ -742,121 +745,121 @@ const cities = [
 ];
 
 function canvasText(
-  t, x, y,
-  color = "#b5c5d3",
-  font = "12px system-ui",
-  align = "center"
+  t,x,y,
+  color="#b5c5d3",
+  font="12px system-ui",
+  align="center"
 ) {
   ctx.font = font;
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
   ctx.lineWidth = 3;
   ctx.strokeStyle = "#10202b";
-  ctx.strokeText(t, x, y);
+  ctx.strokeText(t,x,y);
   ctx.fillStyle = color;
-  ctx.fillText(t, x, y);
+  ctx.fillText(t,x,y);
 }
 
-function dest(p, k, b) {
-  const r = Math.PI / 180;
-  const a = k / 6371;
-  const lat = p.lat * r;
-  const lon = p.lon * r;
+function dest(p,k,b) {
+  const r = Math.PI/180;
+  const a = k/6371;
+  const lat = p.lat*r;
+  const lon = p.lon*r;
 
   const l = Math.asin(
-    Math.sin(lat) * Math.cos(a) +
-    Math.cos(lat) * Math.sin(a) * Math.cos(b * r)
+    Math.sin(lat)*Math.cos(a)+
+    Math.cos(lat)*Math.sin(a)*Math.cos(b*r)
   );
 
   return {
-    lat: l / r,
-    lon: (
-      lon + Math.atan2(
-        Math.sin(b * r) * Math.sin(a) * Math.cos(lat),
-        Math.cos(a) - Math.sin(lat) * Math.sin(l)
+    lat:l/r,
+    lon:(
+      lon+Math.atan2(
+        Math.sin(b*r)*Math.sin(a)*Math.cos(lat),
+        Math.cos(a)-Math.sin(lat)*Math.sin(l)
       )
-    ) / r
+    )/r
   };
 }
 
 // Rysowanie warstwy radarowej
 
 function draw() {
-  if (!size.w) return;
+  if(!size.w) return;
 
-  ctx.clearRect(0, 0, size.w, size.h);
+  ctx.clearRect(0,0,size.w,size.h);
   hit = [];
 
   ctx.strokeStyle = "#99bad412";
   ctx.lineWidth = 1;
 
   const lo = unworld({
-    x: world(view).x - size.w / 2,
-    y: world(view).y + size.h / 2
+    x:world(view).x-size.w/2,
+    y:world(view).y+size.h/2
   });
 
   const hi = unworld({
-    x: world(view).x + size.w / 2,
-    y: world(view).y - size.h / 2
+    x:world(view).x+size.w/2,
+    y:world(view).y-size.h/2
   });
 
-  const step = view.zoom >= 10 ? .25 : view.zoom >= 8 ? .5 : 2;
+  const step = view.zoom>=10 ? .25 : view.zoom>=8 ? .5 : 2;
 
-  for (
-    let a = Math.ceil(lo.lat / step) * step;
-    a <= hi.lat;
-    a += step
+  for(
+    let a=Math.ceil(lo.lat/step)*step;
+    a<=hi.lat;
+    a+=step
   ) {
-    const p = screen({lat: a, lon: 0});
+    const p = screen({lat:a,lon:0});
     ctx.beginPath();
-    ctx.moveTo(0, p.y);
-    ctx.lineTo(size.w, p.y);
+    ctx.moveTo(0,p.y);
+    ctx.lineTo(size.w,p.y);
     ctx.stroke();
   }
 
-  for (
-    let a = Math.ceil(lo.lon / step) * step;
-    a <= hi.lon;
-    a += step
+  for(
+    let a=Math.ceil(lo.lon/step)*step;
+    a<=hi.lon;
+    a+=step
   ) {
-    const p = screen({lat: 0, lon: a});
+    const p = screen({lat:0,lon:a});
     ctx.beginPath();
-    ctx.moveTo(p.x, 0);
-    ctx.lineTo(p.x, size.h);
+    ctx.moveTo(p.x,0);
+    ctx.lineTo(p.x,size.h);
     ctx.stroke();
   }
 
-  if (![...tileCache.values()].some(im => im.dataset.loaded === "true")) {
-    for (const [name, lat, lon] of cities) {
-      const p = screen({lat, lon});
+  if(![...tileCache.values()].some(im => im.dataset.loaded === "true")) {
+    for(const [name,lat,lon] of cities) {
+      const p = screen({lat,lon});
 
-      if (
-        p.x < 0 || p.y < 0 ||
-        p.x > size.w || p.y > size.h
+      if(
+        p.x<0 || p.y<0 ||
+        p.x>size.w || p.y>size.h
       ) continue;
 
       ctx.fillStyle = "#a5bbce";
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+      ctx.arc(p.x,p.y,2,0,Math.PI*2);
       ctx.fill();
 
-      canvasText(name, p.x, p.y - 10, "#9db0bf", "11px system-ui");
+      canvasText(name,p.x,p.y-10,"#9db0bf","11px system-ui");
     }
   }
 
   const base = screen(center);
 
-  if (showRings) {
-    for (const k of [50,100,150]) {
+  if(showRings) {
+    for(const k of [50,100,150]) {
       ctx.beginPath();
 
-      for (let b = 0; b <= 360; b += 4) {
-        const p = screen(dest(center, k, b));
+      for(let b=0;b<=360;b+=4) {
+        const p = screen(dest(center,k,b));
 
-        if (b === 0) {
-          ctx.moveTo(p.x, p.y);
+        if(b===0) {
+          ctx.moveTo(p.x,p.y);
         } else {
-          ctx.lineTo(p.x, p.y);
+          ctx.lineTo(p.x,p.y);
         }
       }
 
@@ -866,15 +869,11 @@ function draw() {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const p = screen(dest(center, k, 270));
+      const p = screen(dest(center,k,270));
 
       canvasText(
-        k + " km",
-        p.x + 12,
-        p.y - 8,
-        "#71d9ce",
-        "11px system-ui",
-        "left"
+        k+" km",p.x+12,p.y-8,
+        "#71d9ce","11px system-ui","left"
       );
     }
   }
@@ -883,38 +882,34 @@ function draw() {
   ctx.strokeStyle = "#122b39";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(base.x, base.y, 5, 0, Math.PI * 2);
+  ctx.arc(base.x,base.y,5,0,Math.PI*2);
   ctx.fill();
   ctx.stroke();
 
   canvasText(
-    "Szymanów",
-    base.x + 9,
-    base.y + 14,
-    "#85efdd",
-    "bold 12px system-ui",
-    "left"
+    "Szymanów",base.x+9,base.y+14,
+    "#85efdd","bold 12px system-ui","left"
   );
 
   const ordered = getVisible()
     .filter(a => a.pos)
-    .sort((a, b) =>
-      Number(a.hex === selected) - Number(b.hex === selected)
+    .sort((a,b) =>
+      Number(a.hex===selected)-Number(b.hex===selected)
     );
 
-  for (const a of ordered) {
+  for(const a of ordered) {
     const p = screen(a);
 
-    if (
+    if(
       p.x < -20 || p.y < -20 ||
-      p.x > size.w + 20 || p.y > size.h + 20
+      p.x > size.w+20 || p.y > size.h+20
     ) continue;
 
-    const active = a.hex === selected;
+    const active = a.hex===selected;
 
-    if (active) {
+    if(active) {
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+      ctx.arc(p.x,p.y,18,0,Math.PI*2);
       ctx.fillStyle = "#5eead420";
       ctx.fill();
       ctx.strokeStyle = "#5eead4";
@@ -923,8 +918,8 @@ function draw() {
     }
 
     ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate((a.heading ?? 0) * Math.PI / 180);
+    ctx.translate(p.x,p.y);
+    ctx.rotate((a.heading ?? 0)*Math.PI/180);
 
     ctx.fillStyle = band(a);
     ctx.strokeStyle = "#0a1524";
@@ -955,39 +950,38 @@ function draw() {
 
     canvasText(
       a.callsign || a.hex,
-      p.x + 15,
-      p.y - 13,
+      p.x+15,p.y-13,
       active ? "#6ff0dc" : "#f2eafb",
       active ? "bold 13px system-ui" : "600 11px system-ui",
       "left"
     );
 
-    hit.push({x:p.x, y:p.y, hex:a.hex});
+    hit.push({x:p.x,y:p.y,hex:a.hex});
   }
 }
 
 // Sterowanie mapą
 
-function setZoom(z, anchor) {
-  z = clamp(z, 5, 13);
+function setZoom(z,anchor) {
+  z = clamp(z,5,13);
 
-  if (z === view.zoom) return;
+  if(z===view.zoom) return;
 
   const target = anchor
     ? unworld({
-        x: world(view).x + anchor.x - size.w / 2,
-        y: world(view).y + anchor.y - size.h / 2
+        x:world(view).x+anchor.x-size.w/2,
+        y:world(view).y+anchor.y-size.h/2
       })
     : null;
 
   view.zoom = z;
 
-  if (target) {
+  if(target) {
     const p = world(target);
 
-    Object.assign(view, unworld({
-      x: p.x - anchor.x + size.w / 2,
-      y: p.y - anchor.y + size.h / 2
+    Object.assign(view,unworld({
+      x:p.x-anchor.x+size.w/2,
+      y:p.y-anchor.y+size.h/2
     }));
   }
 
@@ -998,30 +992,30 @@ function setZoom(z, anchor) {
 function fit() {
   const located = planes.filter(a => a.pos);
 
-  if (!located.length) {
+  if(!located.length) {
     home();
     return;
   }
 
-  const all = [center, ...located];
+  const all = [center,...located];
 
   const minLat = Math.min(...all.map(a => a.lat));
   const maxLat = Math.max(...all.map(a => a.lat));
   const minLon = Math.min(...all.map(a => a.lon));
   const maxLon = Math.max(...all.map(a => a.lon));
 
-  view.lat = (minLat + maxLat) / 2;
-  view.lon = (minLon + maxLon) / 2;
+  view.lat = (minLat+maxLat)/2;
+  view.lon = (minLon+maxLon)/2;
 
-  for (let z = 12; z >= 5; z--) {
-    const a = world({lat:minLat, lon:minLon}, z);
-    const b = world({lat:maxLat, lon:maxLon}, z);
+  for(let z=12;z>=5;z--) {
+    const a=world({lat:minLat,lon:minLon},z);
+    const b=world({lat:maxLat,lon:maxLon},z);
 
-    if (
-      Math.abs(a.x - b.x) < size.w * .72 &&
-      Math.abs(a.y - b.y) < size.h * .72
+    if(
+      Math.abs(a.x-b.x)<size.w*.72 &&
+      Math.abs(a.y-b.y)<size.h*.72
     ) {
-      view.zoom = z;
+      view.zoom=z;
       break;
     }
   }
@@ -1031,114 +1025,111 @@ function fit() {
 }
 
 function home() {
-  view = {...center, zoom:8};
+  view = {...center,zoom:8};
   drawTiles();
   draw();
 }
 
-map.addEventListener("pointerdown", e => {
-  if (e.target.closest("button,a")) return;
+map.addEventListener("pointerdown",e => {
+  if(e.target.closest("button,a")) return;
 
   map.setPointerCapture(e.pointerId);
 
   drag = {
-    x: e.clientX,
-    y: e.clientY,
-    c: world(view),
-    moved: false
+    x:e.clientX,
+    y:e.clientY,
+    c:world(view),
+    moved:false
   };
 
   map.classList.add("dragging");
 });
 
-map.addEventListener("pointermove", e => {
-  if (!drag) return;
+map.addEventListener("pointermove",e => {
+  if(!drag) return;
 
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
+  const dx=e.clientX-drag.x;
+  const dy=e.clientY-drag.y;
 
-  if (Math.abs(dx) + Math.abs(dy) > 4) {
-    drag.moved = true;
+  if(Math.abs(dx)+Math.abs(dy)>4) {
+    drag.moved=true;
   }
 
-  if (drag.moved) {
-    const p = unworld({
-      x: drag.c.x - dx,
-      y: drag.c.y - dy
+  if(drag.moved) {
+    const p=unworld({
+      x:drag.c.x-dx,
+      y:drag.c.y-dy
     });
 
-    view.lat = clamp(p.lat, -80, 80);
-    view.lon = ((p.lon + 540) % 360) - 180;
+    view.lat=clamp(p.lat,-80,80);
+    view.lon=((p.lon+540)%360)-180;
 
     drawTiles();
     draw();
   }
 });
 
-map.addEventListener("pointerup", e => {
-  if (!drag) return;
+map.addEventListener("pointerup",e => {
+  if(!drag) return;
 
-  if (!drag.moved) {
-    const b = map.getBoundingClientRect();
-    const x = e.clientX - b.left;
-    const y = e.clientY - b.top;
+  if(!drag.moved) {
+    const b=map.getBoundingClientRect();
+    const x=e.clientX-b.left;
+    const y=e.clientY-b.top;
 
-    const a = hit.slice().reverse()
-      .find(p => Math.hypot(p.x - x, p.y - y) < 20);
+    const a=hit.slice().reverse()
+      .find(p => Math.hypot(p.x-x,p.y-y)<20);
 
-    if (a) select(a.hex);
+    if(a) select(a.hex);
   }
 
-  drag = null;
+  drag=null;
   map.classList.remove("dragging");
 });
 
-map.addEventListener("pointercancel", () => {
-  drag = null;
+map.addEventListener("pointercancel",() => {
+  drag=null;
   map.classList.remove("dragging");
 });
 
-map.addEventListener("wheel", e => {
+map.addEventListener("wheel",e => {
   e.preventDefault();
 
-  const r = map.getBoundingClientRect();
+  const r=map.getBoundingClientRect();
 
   setZoom(
-    view.zoom + (e.deltaY < 0 ? 1 : -1),
-    {
-      x:e.clientX - r.left,
-      y:e.clientY - r.top
-    }
+    view.zoom+(e.deltaY<0 ? 1 : -1),
+    {x:e.clientX-r.left,y:e.clientY-r.top}
   );
-}, {passive:false});
+},{passive:false});
 
-$("zoomIn").onclick = () => setZoom(view.zoom + 1);
-$("zoomOut").onclick = () => setZoom(view.zoom - 1);
-$("home").onclick = home;
-$("fit").onclick = fit;
+$("zoomIn").onclick=() => setZoom(view.zoom+1);
+$("zoomOut").onclick=() => setZoom(view.zoom-1);
+$("home").onclick=home;
+$("fit").onclick=fit;
 
-$("rings").onclick = () => {
-  showRings = !showRings;
+$("rings").onclick=() => {
+  showRings=!showRings;
 
-  $("rings").classList.toggle("active", showRings);
-  $("rings").setAttribute("aria-pressed", showRings);
+  $("rings").classList.toggle("active",showRings);
+  $("rings").setAttribute("aria-pressed",showRings);
 
-  document.querySelector(".map-caption").style.display =
+  document.querySelector(".map-caption").style.display=
     showRings ? "" : "none";
 
   draw();
 };
 
-$("clear").onclick = () => {
-  selected = null;
+$("clear").onclick=() => {
+  selected=null;
   renderDetail();
   renderTable();
   draw();
 };
 
-for (const id of ["search","filter","sort"]) {
+for(const id of ["search","filter","sort"]) {
   $(id).addEventListener(
-    id === "search" ? "input" : "change",
+    id==="search" ? "input" : "change",
     () => {
       renderTable();
       draw();
@@ -1146,27 +1137,27 @@ for (const id of ["search","filter","sort"]) {
   );
 }
 
-// Automatyczne połączenie z Cloudflare
+// Połączenie z Cloudflare
 
 function stopFeed() {
   clearInterval(interval);
 
-  interval = null;
+  interval=null;
   feedGeneration++;
-  pending = false;
-  feedUrl = "";
+  pending=false;
+  feedUrl="";
 }
 
-async function fetchFeed(gen = feedGeneration) {
-  if (pending || !feedUrl || document.hidden) return;
+async function fetchFeed(gen=feedGeneration) {
+  if(pending || !feedUrl || document.hidden) return;
 
-  pending = true;
+  pending=true;
 
   try {
-    const u = new URL(feedUrl);
+    const u=new URL(feedUrl);
 
-    if (
-      u.protocol !== "https:" ||
+    if(
+      u.protocol!=="https:" ||
       u.username ||
       u.password ||
       u.search
@@ -1174,56 +1165,56 @@ async function fetchFeed(gen = feedGeneration) {
       throw Error("Podaj adres HTTPS bez poświadczeń i parametrów.");
     }
 
-    const res = await fetch(u, {
-      cache: "no-store",
-      credentials: "omit",
-      signal: AbortSignal.timeout(8000)
+    const res=await fetch(u,{
+      cache:"no-store",
+      credentials:"omit",
+      signal:AbortSignal.timeout(8000)
     });
 
-    if (!res.ok) {
-      throw Error("HTTP " + res.status);
+    if(!res.ok) {
+      throw Error("HTTP "+res.status);
     }
 
-    const raw = await res.json();
+    const raw=await res.json();
 
-    if (gen !== feedGeneration) return;
+    if(gen!==feedGeneration) return;
 
-    if (
-      feedUrl === DEFAULT_FEED &&
+    if(
+      feedUrl===DEFAULT_FEED &&
       (
         !raw ||
-        typeof raw !== "object" ||
+        typeof raw!=="object" ||
         !dateValue(raw.updated) ||
         !raw.flights ||
-        typeof raw.flights !== "object" ||
+        typeof raw.flights!=="object" ||
         Array.isArray(raw.flights)
       )
     ) {
       throw Error("Nieprawidłowy format danych radaru.");
     }
 
-    feedState = "ok";
+    feedState="ok";
 
-    readSource(raw, "feed");
+    readSource(raw,"feed");
 
-    $("sourceMessage").textContent =
+    $("sourceMessage").textContent=
       "Połączono. Odświeżanie co 10 sekund.";
 
-  } catch (e) {
-    if (gen !== feedGeneration) return;
+  } catch(e) {
+    if(gen!==feedGeneration) return;
 
-    feedState = "error";
+    feedState="error";
 
-    $("sourceMessage").textContent =
-      "Nie udało się pobrać danych: " +
-      e.message +
+    $("sourceMessage").textContent=
+      "Nie udało się pobrać danych: "+
+      e.message+
       ". Kolejna próba za kilka sekund.";
 
     setStatus();
 
   } finally {
-    if (gen === feedGeneration) {
-      pending = false;
+    if(gen===feedGeneration) {
+      pending=false;
     }
   }
 }
@@ -1231,100 +1222,112 @@ async function fetchFeed(gen = feedGeneration) {
 function startFeed(url) {
   stopFeed();
 
-  feedUrl = url.trim();
+  feedUrl=url.trim();
 
-  if (!feedUrl) {
-    feedUrl = DEFAULT_FEED;
+  if(!feedUrl) {
+    feedUrl=DEFAULT_FEED;
   }
 
-  $("feedUrl").value = feedUrl;
+  $("feedUrl").value=feedUrl;
 
-  mode = "feed";
-  planes = [];
-  selected = null;
-  lastUpdated = null;
-  feedState = "loading";
+  mode="feed";
+  planes=[];
+  selected=null;
+  lastUpdated=null;
+  feedState="loading";
 
-  $("sourceMessage").textContent =
+  $("sourceMessage").textContent=
     "Łączenie z API...";
 
   refresh();
 
-  interval = setInterval(() => {
-    if (document.hidden) return;
+  interval=setInterval(() => {
+    if(document.hidden) return;
 
     setStatus();
     fetchFeed();
-
-  }, REFRESH_MS);
+  },REFRESH_MS);
 
   fetchFeed();
 }
 
 // Ustawienia źródła danych
 
-$("sourceOpen").onclick = () => {
+$("sourceOpen").onclick=() => {
   $("sourceDialog").showModal();
 };
 
-$("connect").onclick = () => {
+$("connect").onclick=() => {
   startFeed($("feedUrl").value);
   $("sourceDialog").close();
 };
 
-// Wznowienie odczytu po powrocie do karty
-
-document.addEventListener("visibilitychange", () => {
-  if (
-    !document.hidden &&
-    mode === "feed" &&
-    feedUrl
-  ) {
+document.addEventListener("visibilitychange",() => {
+  if(!document.hidden && mode==="feed" && feedUrl) {
     setStatus();
     fetchFeed();
   }
 });
 
-// Opcjonalny odczyt archiwalny
+// Opcjonalny zapis archiwalny
 
-$("snapshot").onclick = () => {
+$("snapshot").onclick=() => {
   stopFeed();
 
-  readSource(snapshot, "snapshot");
+  readSource(snapshot,"snapshot");
 
-  $("sourceMessage").textContent =
+  $("sourceMessage").textContent=
     "Przywrócono zapis z odbiornika.";
 
   fit();
   $("sourceDialog").close();
 };
 
-// Opcjonalny ręczny import JSON
+// Ręczne wczytywanie danych
 
-$("file").onchange = async e => {
+$("file").onchange=async e => {
   try {
-    const file = e.target.files[0];
+    const file=e.target.files[0];
 
-    if (!file) return;
+    if(!file) return;
 
-    const raw = JSON.parse(await file.text());
+    const raw=JSON.parse(await file.text());
 
-    readSource(raw, "file");
+    readSource(raw,"file");
 
     stopFeed();
     fit();
 
-    $("sourceMessage").textContent =
-      "Plik wczytany.";
+    $("sourceMessage").textContent="Plik wczytany.";
 
     $("sourceDialog").close();
 
-  } catch (err) {
-    $("sourceMessage").textContent = err.message;
+  } catch(err) {
+    $("sourceMessage").textContent=err.message;
   }
 
-  e.target.value = "";
+  e.target.value="";
 };
+
+// Legenda wysokości w metrach
+
+const legendLabel =
+  document.querySelector(".map-footer > span:first-child");
+
+if(legendLabel) {
+  legendLabel.textContent="Wysokość (m)";
+}
+
+const legend =
+  document.querySelector(".map-footer .legend");
+
+if(legend) {
+  legend.innerHTML=
+    '<i style="background:#46d4a0"></i> do 3 000 '+
+    '<i style="background:#69b5ff"></i> 3–7,5 tys. '+
+    '<i style="background:#d6b3ff"></i> ponad 7 500 '+
+    '<i style="background:#9daabf"></i> brak';
+}
 
 // Automatyczne uruchomienie radaru
 
