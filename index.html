@@ -1,0 +1,291 @@
+
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Szymanów AirTraffic — lokalny monitoring ADS-B</title>
+
+  <meta name="description" content="Lokalny radar lotniczy w rejonie Szymanowa. Mapa, parametry i statystyki samolotów odbieranych przez stację ADS-B.">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brandmark">
+      <span></span>
+      <i></i>
+    </div>
+    <div>
+      <h1>Szymanów <strong>AirTraffic</strong></h1>
+      <p>MONITORING RUCHU LOTNICZEGO</p>
+    </div>
+  </div>
+
+  <div class="header-right">
+    <div class="station">
+      <small>STACJA ODBIORCZA</small>
+      <b>Szymanów · ADS-B</b>
+    </div>
+
+    <button id="sourceOpen" class="button secondary">
+      ⚙ &nbsp; Źródło danych
+    </button>
+
+    <div class="status" id="status">
+      <i></i>
+      <span>Odczyt archiwalny</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <div class="page-head">
+    <div>
+      <div class="kicker">RUCH LOTNICZY</div>
+      <h2>Radar lokalny</h2>
+      <p id="subtitle">
+        Samoloty odebrane przez lokalną stację ADS-B w rejonie Wrocławia.
+      </p>
+    </div>
+
+    <div class="update">
+      <span id="sourceLabel">Zapis z odbiornika</span>
+      <strong id="updated">—</strong>
+      <small id="freshness">Podgląd archiwalny</small>
+    </div>
+  </div>
+
+  <div class="metrics">
+
+    <article>
+      <span>Wykryte samoloty</span>
+      <strong id="total">—</strong>
+      <small>Wszystkie odebrane identyfikatory</small>
+    </article>
+
+    <article>
+      <span>Na mapie</span>
+      <strong class="teal" id="positioned">—</strong>
+      <small>Potwierdzona pozycja GPS</small>
+    </article>
+
+    <article>
+      <span>Bez lokalizacji</span>
+      <strong id="unpositioned">—</strong>
+      <small>Widoczne na liście</small>
+    </article>
+
+    <article>
+      <span>Maks. odległość</span>
+      <strong id="maxdist">—</strong>
+      <small>Od centrum Szymanowa</small>
+    </article>
+
+    <article>
+      <span>Najwyższy pułap</span>
+      <strong id="maxalt">—</strong>
+      <small id="maxaltmetric">Wysokość barometryczna</small>
+    </article>
+
+  </div>
+
+  <section class="radar-layout">
+
+    <article class="map-card panel">
+
+      <div class="panel-top">
+        <div>
+          <h3>Mapa samolotów</h3>
+          <span class="subline" id="mapcount">—</span>
+        </div>
+
+        <div class="map-tools">
+          <button class="button chip active" id="rings" aria-pressed="true">
+            ◎ Odległości
+          </button>
+          <button class="button chip" id="fit">Dopasuj</button>
+          <button class="button chip" id="home">⌖ Centrum</button>
+        </div>
+      </div>
+
+      <div class="map" id="map" aria-label="Interaktywna mapa samolotów">
+
+        <div id="tiles"></div>
+        <canvas id="canvas"></canvas>
+
+        <div class="map-zoom">
+          <button id="zoomIn" aria-label="Powiększ">+</button>
+          <button id="zoomOut" aria-label="Pomniejsz">−</button>
+        </div>
+
+        <div class="map-caption">
+          <span class="line-key"></span>
+          Pierścienie odległości
+          <span>50 / 100 / 150 km</span>
+        </div>
+
+        <div class="scale" id="scale"></div>
+
+        <div class="attribution">
+          <a target="_blank" rel="noopener"
+             href="https://www.openstreetmap.org/copyright">
+            © OpenStreetMap
+          </a>
+        </div>
+
+      </div>
+
+      <div class="map-footer">
+        <span>Wysokość (ft)</span>
+
+        <div class="legend">
+          <i style="background:#46d4a0"></i> do 10 000
+          <i style="background:#69b5ff"></i> 10–25 tys.
+          <i style="background:#d6b3ff"></i> ponad 25 000
+          <i style="background:#9daabf"></i> brak
+        </div>
+
+        <span class="map-note">
+          Pierścienie są skalą odległości, nie pomiarem zasięgu.
+        </span>
+      </div>
+
+    </article>
+
+    <article class="detail-card panel" id="detailPanel">
+
+      <div class="panel-top">
+        <div>
+          <h3>Szczegóły samolotu</h3>
+          <span class="subline">Dane odebrane przez stację</span>
+        </div>
+
+        <button class="button chip" id="clear" hidden>×</button>
+      </div>
+
+      <div id="details"></div>
+
+    </article>
+
+  </section>
+
+  <section class="panel table-card">
+
+    <div class="panel-top table-top">
+
+      <div>
+        <h3>Samoloty w odbiorze</h3>
+        <span id="tablecount" class="subline">—</span>
+      </div>
+
+      <div class="table-tools">
+
+        <input id="search"
+               type="search"
+               placeholder="Szukaj callsign / ICAO..."
+               aria-label="Szukaj samolotu">
+
+        <select id="filter" aria-label="Filtr pozycji">
+          <option value="all">Wszystkie</option>
+          <option value="position">Z pozycją GPS</option>
+          <option value="no-position">Bez pozycji GPS</option>
+        </select>
+
+        <select id="sort" aria-label="Sortowanie">
+          <option value="distance">Odległość ↑</option>
+          <option value="altitude">Pułap ↓</option>
+          <option value="speed">Prędkość ↓</option>
+          <option value="name">Callsign A–Z</option>
+        </select>
+
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Samolot / ICAO</th>
+            <th>Pozycja</th>
+            <th>Pułap</th>
+            <th>Prędkość</th>
+            <th>Kurs</th>
+            <th>Wznoszenie</th>
+            <th>Odległość</th>
+            <th>Squawk</th>
+            <th>Ostatni sygnał</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+  </section>
+
+  <footer>
+    <span>Szymanów AirTraffic © 2026 by DoRa</span>
+    <span>ADS-B · Stacja lokalna · Szymanów</span>
+    <span>Dane informacyjne, nie do nawigacji lotniczej.</span>
+  </footer>
+
+</main>
+
+<dialog id="sourceDialog">
+
+  <form method="dialog">
+    <div class="dialog-head">
+      <h2>Źródło danych</h2>
+      <button class="button chip" value="cancel" aria-label="Zamknij">
+        ×
+      </button>
+    </div>
+  </form>
+
+  <p>
+    Strona jest niezależna od Flightradar24.
+    Zasil ją danymi z odbiornika, używając pliku JSON
+    lub dostępnego bez uwierzytelnienia adresu HTTPS
+    z odpowiednim CORS.
+  </p>
+
+  <label for="feedUrl">Adres HTTPS pliku z pomiarami</label>
+
+  <input id="feedUrl"
+         type="url"
+         placeholder="https://…/flights.json">
+
+  <div class="dialog-actions">
+    <button class="button primary" id="connect">
+      Połącz i odświeżaj
+    </button>
+    <button class="button secondary" id="snapshot">
+      Wróć do zapisu
+    </button>
+  </div>
+
+  <label class="file-label">
+    Wczytaj plik flights.json
+    <input id="file" type="file" accept=".json,application/json">
+  </label>
+
+  <p class="small">
+    Prywatny adres HTTP Raspberry Pi nie będzie dostępny
+    z publicznej strony HTTPS.
+    Nie podawaj tokenów ani klucza FR24.
+    Automatyczne odświeżanie: co 10 sekund.
+  </p>
+
+  <p id="sourceMessage" role="status"></p>
+
+</dialog>
+
+<script src="app.js"></script>
+
+</body>
+</html>
