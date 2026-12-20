@@ -3,10 +3,16 @@
 
 const $ = id => document.getElementById(id);
 
-// Przybliżone centrum Szymanowa, nie lokalizacja anteny.
+const DEFAULT_FEED =
+  "https://szymanow-airtraffic-api.4ghj2wp82k.workers.dev/flights.json";
+
+const REFRESH_MS = 10000;
+const STALE_MS = 45000;
+
+// Przybliżone centrum Szymanowa
 const center = {lat: 51.19, lon: 17.02};
 
-// Archiwalny zapis pomiarów do testowania interfejsu.
+// Opcjonalny zapis archiwalny do testowania
 const snapshot = {
   "4baa73":["4baa73",0,0,327.60016,36025,431,"0000",0,"","",1797779745,"","","",false,0,""],
   "4bc885":["4bc885",0,0,127.3574,33800,447,"7604",0,"","",1797779747,"","","",false,992,"PGT5GX"],
@@ -110,7 +116,7 @@ function dateValue(v) {
       : null;
 }
 
-// Odczyt danych z odbiornika
+// Odczyt danych radarowych
 
 function parse(raw) {
   let source = raw.flights ?? raw.aircraft ?? raw;
@@ -189,8 +195,6 @@ function parse(raw) {
     });
 }
 
-// Kolor samolotu zależny od pułapu
-
 const band = a =>
   a.altitude == null
     ? "#9daabf"
@@ -202,12 +206,13 @@ const band = a =>
 
 let planes = [];
 let selected = null;
-let mode = "snapshot";
+let mode = "feed";
 let lastUpdated = null;
 let feedUrl = "";
 let interval = null;
 let pending = false;
 let feedGeneration = 0;
+let feedState = "loading";
 
 function readSource(raw, kind) {
   if (!raw || typeof raw !== "object") {
@@ -260,42 +265,45 @@ function readSource(raw, kind) {
 function setStatus() {
   const age = lastUpdated === null
     ? null
-    : Math.max(0, (Date.now() - lastUpdated) / 1000);
+    : Date.now() - lastUpdated;
 
-  const live = mode === "feed" &&
+  const live =
+    mode === "feed" &&
+    feedState === "ok" &&
     age !== null &&
-    age < 90;
+    age >= -30000 &&
+    age < STALE_MS;
 
   $("status").classList.toggle("live", live);
 
   $("status").querySelector("span").textContent =
-    live
-      ? "Dane aktualne"
-      : mode === "snapshot"
-        ? "Odczyt archiwalny"
-        : mode === "file"
-          ? "Plik wczytany"
-          : "Dane nieaktualne";
+    mode === "snapshot" ? "Odczyt archiwalny" :
+    mode === "file" ? "Plik wczytany" :
+    feedState === "loading" ? "Łączenie z radarem" :
+    feedState === "error" ? "Błąd połączenia" :
+    live ? "Dane aktualne" : "Dane nieaktualne";
 
   $("sourceLabel").textContent =
-    mode === "snapshot"
-      ? "Zapis z odbiornika · 20.12.2026"
-      : mode === "file"
-        ? "Wczytany plik JSON"
-        : "Źródło zewnętrzne";
+    mode === "snapshot" ? "Zapis z odbiornika · 20.12.2026" :
+    mode === "file" ? "Wczytany plik JSON" :
+    feedUrl === DEFAULT_FEED ? "Stacja ADS-B · Szymanów" :
+    "Źródło zewnętrzne";
 
   $("updated").textContent = lastUpdated
     ? dateformat.format(lastUpdated)
-    : "Brak czasu danych";
+    : "—";
 
   $("freshness").textContent =
-    mode === "snapshot"
-      ? "Dane ze zrzutu ekranu, nie na żywo"
-      : mode === "file"
-        ? "Ręczny odczyt"
-        : live
-          ? "Odświeżanie co 10 s"
-          : "Brak świeżego odczytu";
+    mode === "snapshot" ? "Dane ze zrzutu ekranu, nie na żywo" :
+    mode === "file" ? "Ręczny odczyt" :
+    feedState === "loading" ? "Oczekiwanie na dane" :
+    feedState === "error"
+      ? (lastUpdated
+        ? "Ostatni poprawny odczyt"
+        : "Brak danych z odbiornika")
+      : live
+        ? "Odświeżanie co 10 s"
+        : "Brak świeżego odczytu";
 }
 
 // Aktualizacja statystyk
@@ -335,6 +343,18 @@ function refresh() {
     " z " +
     planes.length +
     " samolotów z pozycją";
+
+  if (
+    mode === "feed" &&
+    lastUpdated === null &&
+    feedState !== "ok"
+  ) {
+    for (const id of ["total", "positioned", "unpositioned"]) {
+      $(id).textContent = "—";
+    }
+
+    $("mapcount").textContent = "Oczekiwanie na dane";
+  }
 
   setStatus();
   renderTable();
@@ -439,7 +459,6 @@ function renderTable() {
         </td>
 
         <td>${esc(a.squawk || "—")}</td>
-
         <td>${a.time ? timeformat.format(a.time) : "—"}</td>
 
       </tr>
@@ -496,7 +515,6 @@ function renderDetail() {
     </div>
 
     <div class="detail-hero">
-
       <div>
         <span>Wysokość</span>
         <strong style="color:${band(a)}">
@@ -514,7 +532,6 @@ function renderDetail() {
           ${val(a.speed === null ? null : a.speed * 1.852, "km/h")}
         </small>
       </div>
-
     </div>
 
     <dl class="specs">
@@ -620,7 +637,7 @@ function resize() {
   draw();
 }
 
-// Pobieranie podkładu OpenStreetMap
+// Podkład OpenStreetMap
 
 function drawTiles() {
   if (!size.w) return;
@@ -693,15 +710,13 @@ function drawTiles() {
 
   const scale = kmPerPx * 100;
 
-  const k = [1, 2, 5, 10, 20, 50, 100, 200, 500]
+  const k = [1,2,5,10,20,50,100,200,500]
     .filter(v => v <= scale)
     .pop() || 1;
 
   $("scale").style.width = Math.round(k / kmPerPx) + "px";
   $("scale").textContent = k + " km";
 }
-
-// Awaryjne oznaczenia miejscowości
 
 const cities = [
   ["Wrocław",51.1079,17.0385],
@@ -737,9 +752,7 @@ function canvasText(
   ctx.textBaseline = "middle";
   ctx.lineWidth = 3;
   ctx.strokeStyle = "#10202b";
-
   ctx.strokeText(t, x, y);
-
   ctx.fillStyle = color;
   ctx.fillText(t, x, y);
 }
@@ -758,8 +771,7 @@ function dest(p, k, b) {
   return {
     lat: l / r,
     lon: (
-      lon +
-      Math.atan2(
+      lon + Math.atan2(
         Math.sin(b * r) * Math.sin(a) * Math.cos(lat),
         Math.cos(a) - Math.sin(lat) * Math.sin(l)
       )
@@ -767,7 +779,7 @@ function dest(p, k, b) {
   };
 }
 
-// Rysowanie warstwy radaru
+// Rysowanie warstwy radarowej
 
 function draw() {
   if (!size.w) return;
@@ -790,14 +802,12 @@ function draw() {
 
   const step = view.zoom >= 10 ? .25 : view.zoom >= 8 ? .5 : 2;
 
-  // Siatka geograficzna
   for (
     let a = Math.ceil(lo.lat / step) * step;
     a <= hi.lat;
     a += step
   ) {
     const p = screen({lat: a, lon: 0});
-
     ctx.beginPath();
     ctx.moveTo(0, p.y);
     ctx.lineTo(size.w, p.y);
@@ -810,30 +820,22 @@ function draw() {
     a += step
   ) {
     const p = screen({lat: 0, lon: a});
-
     ctx.beginPath();
     ctx.moveTo(p.x, 0);
     ctx.lineTo(p.x, size.h);
     ctx.stroke();
   }
 
-  // Awaryjna warstwa miejscowości
-  if (
-    ![...tileCache.values()]
-      .some(im => im.dataset.loaded === "true")
-  ) {
+  if (![...tileCache.values()].some(im => im.dataset.loaded === "true")) {
     for (const [name, lat, lon] of cities) {
       const p = screen({lat, lon});
 
       if (
-        p.x < 0 ||
-        p.y < 0 ||
-        p.x > size.w ||
-        p.y > size.h
+        p.x < 0 || p.y < 0 ||
+        p.x > size.w || p.y > size.h
       ) continue;
 
       ctx.fillStyle = "#a5bbce";
-
       ctx.beginPath();
       ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
       ctx.fill();
@@ -844,9 +846,8 @@ function draw() {
 
   const base = screen(center);
 
-  // Pierścienie odległości
   if (showRings) {
-    for (const k of [50, 100, 150]) {
+    for (const k of [50,100,150]) {
       ctx.beginPath();
 
       for (let b = 0; b <= 360; b += 4) {
@@ -861,7 +862,7 @@ function draw() {
 
       ctx.closePath();
       ctx.strokeStyle = "#65ddd95e";
-      ctx.setLineDash([6, 6]);
+      ctx.setLineDash([6,6]);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -878,11 +879,9 @@ function draw() {
     }
   }
 
-  // Punkt odniesienia Szymanów
   ctx.fillStyle = "#5eead4";
   ctx.strokeStyle = "#122b39";
   ctx.lineWidth = 2;
-
   ctx.beginPath();
   ctx.arc(base.x, base.y, 5, 0, Math.PI * 2);
   ctx.fill();
@@ -897,22 +896,18 @@ function draw() {
     "left"
   );
 
-  // Samoloty z potwierdzoną pozycją
   const ordered = getVisible()
     .filter(a => a.pos)
     .sort((a, b) =>
-      Number(a.hex === selected) -
-      Number(b.hex === selected)
+      Number(a.hex === selected) - Number(b.hex === selected)
     );
 
   for (const a of ordered) {
     const p = screen(a);
 
     if (
-      p.x < -20 ||
-      p.y < -20 ||
-      p.x > size.w + 20 ||
-      p.y > size.h + 20
+      p.x < -20 || p.y < -20 ||
+      p.x > size.w + 20 || p.y > size.h + 20
     ) continue;
 
     const active = a.hex === selected;
@@ -928,7 +923,6 @@ function draw() {
     }
 
     ctx.save();
-
     ctx.translate(p.x, p.y);
     ctx.rotate((a.heading ?? 0) * Math.PI / 180);
 
@@ -937,22 +931,22 @@ function draw() {
     ctx.lineWidth = 1.2;
 
     ctx.beginPath();
-    ctx.moveTo(0, -12);
-    ctx.lineTo(3, -4);
-    ctx.lineTo(12, 2);
-    ctx.lineTo(12, 5);
-    ctx.lineTo(3, 2);
-    ctx.lineTo(3, 8);
-    ctx.lineTo(6, 11);
-    ctx.lineTo(6, 13);
-    ctx.lineTo(0, 10);
-    ctx.lineTo(-6, 13);
-    ctx.lineTo(-6, 11);
-    ctx.lineTo(-3, 8);
-    ctx.lineTo(-3, 2);
-    ctx.lineTo(-12, 5);
-    ctx.lineTo(-12, 2);
-    ctx.lineTo(-3, -4);
+    ctx.moveTo(0,-12);
+    ctx.lineTo(3,-4);
+    ctx.lineTo(12,2);
+    ctx.lineTo(12,5);
+    ctx.lineTo(3,2);
+    ctx.lineTo(3,8);
+    ctx.lineTo(6,11);
+    ctx.lineTo(6,13);
+    ctx.lineTo(0,10);
+    ctx.lineTo(-6,13);
+    ctx.lineTo(-6,11);
+    ctx.lineTo(-3,8);
+    ctx.lineTo(-3,2);
+    ctx.lineTo(-12,5);
+    ctx.lineTo(-12,2);
+    ctx.lineTo(-3,-4);
     ctx.closePath();
 
     ctx.fill();
@@ -964,17 +958,11 @@ function draw() {
       p.x + 15,
       p.y - 13,
       active ? "#6ff0dc" : "#f2eafb",
-      active
-        ? "bold 13px system-ui"
-        : "600 11px system-ui",
+      active ? "bold 13px system-ui" : "600 11px system-ui",
       "left"
     );
 
-    hit.push({
-      x: p.x,
-      y: p.y,
-      hex: a.hex
-    });
+    hit.push({x:p.x, y:p.y, hex:a.hex});
   }
 }
 
@@ -1026,8 +1014,8 @@ function fit() {
   view.lon = (minLon + maxLon) / 2;
 
   for (let z = 12; z >= 5; z--) {
-    const a = world({lat: minLat, lon: minLon}, z);
-    const b = world({lat: maxLat, lon: maxLon}, z);
+    const a = world({lat:minLat, lon:minLon}, z);
+    const b = world({lat:maxLat, lon:maxLon}, z);
 
     if (
       Math.abs(a.x - b.x) < size.w * .72 &&
@@ -1043,13 +1031,10 @@ function fit() {
 }
 
 function home() {
-  view = {...center, zoom: 8};
-
+  view = {...center, zoom:8};
   drawTiles();
   draw();
 }
-
-// Przesuwanie mapy
 
 map.addEventListener("pointerdown", e => {
   if (e.target.closest("button,a")) return;
@@ -1121,13 +1106,11 @@ map.addEventListener("wheel", e => {
   setZoom(
     view.zoom + (e.deltaY < 0 ? 1 : -1),
     {
-      x: e.clientX - r.left,
-      y: e.clientY - r.top
+      x:e.clientX - r.left,
+      y:e.clientY - r.top
     }
   );
-}, {passive: false});
-
-// Przyciski mapy
+}, {passive:false});
 
 $("zoomIn").onclick = () => setZoom(view.zoom + 1);
 $("zoomOut").onclick = () => setZoom(view.zoom - 1);
@@ -1153,7 +1136,7 @@ $("clear").onclick = () => {
   draw();
 };
 
-for (const id of ["search", "filter", "sort"]) {
+for (const id of ["search","filter","sort"]) {
   $(id).addEventListener(
     id === "search" ? "input" : "change",
     () => {
@@ -1163,7 +1146,7 @@ for (const id of ["search", "filter", "sort"]) {
   );
 }
 
-// Połączenie ze źródłem danych HTTPS
+// Automatyczne połączenie z Cloudflare
 
 function stopFeed() {
   clearInterval(interval);
@@ -1175,7 +1158,7 @@ function stopFeed() {
 }
 
 async function fetchFeed(gen = feedGeneration) {
-  if (pending || !feedUrl) return;
+  if (pending || !feedUrl || document.hidden) return;
 
   pending = true;
 
@@ -1205,31 +1188,38 @@ async function fetchFeed(gen = feedGeneration) {
 
     if (gen !== feedGeneration) return;
 
+    if (
+      feedUrl === DEFAULT_FEED &&
+      (
+        !raw ||
+        typeof raw !== "object" ||
+        !dateValue(raw.updated) ||
+        !raw.flights ||
+        typeof raw.flights !== "object" ||
+        Array.isArray(raw.flights)
+      )
+    ) {
+      throw Error("Nieprawidłowy format danych radaru.");
+    }
+
+    feedState = "ok";
+
     readSource(raw, "feed");
 
     $("sourceMessage").textContent =
       "Połączono. Odświeżanie co 10 sekund.";
 
-    document.querySelector("#status span").title = "";
-
   } catch (e) {
-
     if (gen !== feedGeneration) return;
+
+    feedState = "error";
 
     $("sourceMessage").textContent =
       "Nie udało się pobrać danych: " +
       e.message +
-      ". Sprawdź HTTPS, CORS i format JSON.";
+      ". Kolejna próba za kilka sekund.";
 
-    if (mode === "feed") {
-      $("status").classList.remove("live");
-
-      $("status").querySelector("span").textContent =
-        "Błąd połączenia";
-
-      $("freshness").textContent =
-        "Ostatni poprawny odczyt";
-    }
+    setStatus();
 
   } finally {
     if (gen === feedGeneration) {
@@ -1238,30 +1228,64 @@ async function fetchFeed(gen = feedGeneration) {
   }
 }
 
+function startFeed(url) {
+  stopFeed();
+
+  feedUrl = url.trim();
+
+  if (!feedUrl) {
+    feedUrl = DEFAULT_FEED;
+  }
+
+  $("feedUrl").value = feedUrl;
+
+  mode = "feed";
+  planes = [];
+  selected = null;
+  lastUpdated = null;
+  feedState = "loading";
+
+  $("sourceMessage").textContent =
+    "Łączenie z API...";
+
+  refresh();
+
+  interval = setInterval(() => {
+    if (document.hidden) return;
+
+    setStatus();
+    fetchFeed();
+
+  }, REFRESH_MS);
+
+  fetchFeed();
+}
+
+// Ustawienia źródła danych
+
 $("sourceOpen").onclick = () => {
   $("sourceDialog").showModal();
 };
 
-$("connect").onclick = async () => {
-  stopFeed();
-
-  feedUrl = $("feedUrl").value.trim();
-
-  if (!feedUrl) {
-    $("sourceMessage").textContent =
-      "Wprowadź adres pliku.";
-    return;
-  }
-
-  await fetchFeed();
-
-  interval = setInterval(
-    () => fetchFeed(),
-    10000
-  );
+$("connect").onclick = () => {
+  startFeed($("feedUrl").value);
+  $("sourceDialog").close();
 };
 
-// Powrót do próbki archiwalnej
+// Wznowienie odczytu po powrocie do karty
+
+document.addEventListener("visibilitychange", () => {
+  if (
+    !document.hidden &&
+    mode === "feed" &&
+    feedUrl
+  ) {
+    setStatus();
+    fetchFeed();
+  }
+});
+
+// Opcjonalny odczyt archiwalny
 
 $("snapshot").onclick = () => {
   stopFeed();
@@ -1275,7 +1299,7 @@ $("snapshot").onclick = () => {
   $("sourceDialog").close();
 };
 
-// Ręczne wczytanie pliku JSON
+// Opcjonalny ręczny import JSON
 
 $("file").onchange = async e => {
   try {
@@ -1286,10 +1310,12 @@ $("file").onchange = async e => {
     const raw = JSON.parse(await file.text());
 
     readSource(raw, "file");
+
     stopFeed();
     fit();
 
-    $("sourceMessage").textContent = "Plik wczytany.";
+    $("sourceMessage").textContent =
+      "Plik wczytany.";
 
     $("sourceDialog").close();
 
@@ -1300,11 +1326,10 @@ $("file").onchange = async e => {
   e.target.value = "";
 };
 
-// Uruchomienie aplikacji
+// Automatyczne uruchomienie radaru
 
 new ResizeObserver(resize).observe(map);
 
-readSource(snapshot, "snapshot");
-
 resize();
-fit();
+
+startFeed(DEFAULT_FEED);
